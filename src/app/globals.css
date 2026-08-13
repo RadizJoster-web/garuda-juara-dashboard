@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Mode Light (Default) */
+  --bg-app: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f9fafb;
+  --border-app: #e5e7eb;
+
+  --text-main: #111827;
+  --text-muted: #6b7280;
+
+  --primary: #e10600;
+  --primary-dark: #b10500;
+
+  /* Fonts */
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+}
+
+.dark {
+  /* Mode Dark */
+  --bg-app: #141416;
+  --bg-surface: #1d1e22;
+  --bg-elevated: #28292e;
+  --border-app: #2a2b30;
+
+  --text-main: #ffffff;
+  --text-muted: #9ca3af;
+}
+
+@theme {
+  --color-primary: var(--primary);
+  --color-primary-dark: var(--primary-dark);
+
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}

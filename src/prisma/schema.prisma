@@ -1,0 +1,203 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+model AdminUser {
+  id             String    @id @default(uuid())
+  name           String
+  email          String    @unique
+  password       String
+  role           AdminRole @default(ADMIN)
+  suspendedAt    DateTime? @map("suspended_at")
+  suspendedUntil DateTime? @map("suspended_until")
+  suspendReason  String?   @map("suspend_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  articles       Article[]
+  activityLogs   ActivityLog[]
+  loginHistories LoginHistory[]
+
+  @@map("admin_users")
+}
+
+model User {
+  id         String   @id @default(uuid())
+  name       String
+  email      String   @unique
+  password   String?
+  isVerified Boolean  @default(false) @map("is_verified")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  comments Comment[]
+
+  @@map("users")
+}
+
+enum ArticleStatus {
+  draft
+  scheduled
+  published
+  archived
+}
+
+model Article {
+  id              BigInt         @id @default(autoincrement())
+  title           String         @db.VarChar(255)
+  slug            String         @unique @db.VarChar(255)
+  excerpt         String?        @db.Text
+  content         String         @db.Text
+  imageUrl        String?        @map("image_url") @db.Text
+  captionImage    String?        @map("caption_image") @db.Text
+  categoryId      BigInt?        @map("category_id")
+  authorId        String?        @map("author_id") // Diseragamkan menjadi VARCHAR
+  status          ArticleStatus  @default(draft)
+  viewsCount      Int            @default(0) @map("views_count")
+  metaTitle       String?        @map("meta_title") @db.VarChar(255)
+  metaDescription String?        @map("meta_description") @db.Text
+  publishedAt     DateTime?      @map("published_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  deletedAt       DateTime?      @map("deleted_at")
+
+  author    AdminUser?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  category  Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  headlines Headline[]
+  analytics ArticleAnalytics[]
+
+  @@map("articles")
+}
+
+model ArticleAnalytics {
+  id        BigInt   @id @default(autoincrement())
+  articleId BigInt   @map("article_id")
+  views     Int      @default(1)
+  date      DateTime @db.Date
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, date], map: "unique_article_date")
+  @@map("article_analytics")
+}
+
+model Category {
+  id           BigInt    @id @default(autoincrement())
+  name         String    @unique @db.VarChar(100)
+  slug         String    @unique @db.VarChar(100)
+  maxHeadlines Int       @default(5) @map("max_headlines")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  articles  Article[]
+  headlines Headline[]
+
+  @@map("categories")
+}
+
+model Comment {
+  id         String   @id @default(uuid()) // Diseragamkan menjadi VARCHAR
+  articleId  BigInt   @map("article_id")
+  userId     String   @map("user_id") // Diseragamkan menjadi VARCHAR
+  parentId   String?  @map("parent_id") // Diseragamkan menjadi VARCHAR
+  content    String   @db.Text
+  isApproved Boolean  @default(true) @map("is_approved")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("comments")
+}
+
+model ActivityLog {
+  id          BigInt    @id @default(autoincrement())
+  userId      String    @map("user_id") // Otomatis VARCHAR(191)
+  action      String    @db.VarChar(50)
+  module      String?   @db.VarChar(50)
+  description String    @db.Text
+  ipAddress   String?   @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  adminUser   AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activity_logs")
+}
+
+model LoginHistory {
+  id        BigInt   @id @default(autoincrement())
+  userId    String   @map("user_id") // Diseragamkan menjadi VARCHAR
+  ipAddress String   @map("ip_address") @db.VarChar(45)
+  userAgent String?  @map("user_agent") @db.Text
+  status    String   @default("SUCCESS")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  adminUser AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("login_histories")
+}
+
+model Headline {
+  id         BigInt   @id @default(autoincrement())
+  categoryId BigInt   @map("category_id")
+  articleId  BigInt   @map("article_id")
+  position   Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  article  Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, articleId], map: "unique_category_article")
+  @@index([categoryId, position], map: "idx_headlines_position")
+  @@map("headlines")
+}
+
+enum BannerType {
+  PARTNERSHIP
+  GOOGLE_ADS
+}
+
+model Banner {
+  id            BigInt      @id @default(autoincrement())
+  title         String      @db.VarChar(191)
+  imageUrl      String?     @map("image_url") @db.Text
+  targetUrl     String?     @map("target_url") @db.Text
+  placementId   String      @map("placement_id") @db.VarChar(100)
+  type          BannerType  @default(PARTNERSHIP)
+  googleAdsCode String?     @map("google_ads_code") @db.Text
+  pageLocation  String?     @default("HOME") @map("page_location") @db.VarChar(100)
+  size          String?     @db.VarChar(50)
+  isActive      Boolean     @default(true) @map("is_active")
+  startDate     DateTime?   @map("start_date")
+  endDate       DateTime?   @map("end_date")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  analytics BannerAnalytics[]
+
+  @@index([placementId, isActive], map: "idx_banners_placement_active")
+  @@map("banners")
+}
+
+model BannerAnalytics {
+  id          BigInt   @id @default(autoincrement())
+  bannerId    BigInt   @map("banner_id")
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  date        DateTime @db.Date
+
+  banner Banner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+
+  @@unique([bannerId, date], map: "unique_banner_date")
+  @@map("banner_analytics")
+} 
