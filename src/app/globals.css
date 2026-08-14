@@ -49,3 +49,16 @@ body {
     background-color 0.2s ease,
     color 0.2s ease;
 }
+
+.ProseMirror,
+.ProseMirror:focus,
+.ProseMirror-focused,
+.ProseMirror p,
+.ProseMirror p:focus,
+.ProseMirror-focused p,
+.ProseMirror [contenteditable="true"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  ring: 0 !important;
+}

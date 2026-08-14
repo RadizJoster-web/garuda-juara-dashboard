@@ -2,12 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyToken } from "@/lib/auth";
 import { successResponse, errorResponse } from "@/lib/api-response";
+import { createAuditLog } from "@/lib/audit-logger";
 
+const slugify = (text: string) => {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+};
+
+// GET: Ambil Daftar Artikel
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    
-    // Pagination params dengan default value aman
+
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "10", 10)));
     const search = searchParams.get("search") || "";
@@ -15,14 +25,12 @@ export async function GET(request: Request) {
     const categoryId = searchParams.get("categoryId") || "";
 
     const skip = (page - 1) * limit;
-
-    // Filter query dinamis
-    const where: any = {};
+    const where: any = { deletedAt: null };
 
     if (search.trim()) {
       where.OR = [
-        { title: { contains: search, mode: "insensitive" } },
-        { excerpt: { contains: search, mode: "insensitive" } },
+        { title: { contains: search } },
+        { excerpt: { contains: search } },
       ];
     }
 
@@ -31,10 +39,9 @@ export async function GET(request: Request) {
     }
 
     if (categoryId) {
-      where.categoryId = categoryId;
+      where.categoryId = BigInt(categoryId);
     }
 
-    // Query paralel: Ambil data ber-limit + total count untuk pagination meta
     const [articles, totalArticles] = await Promise.all([
       prisma.article.findMany({
         where,
@@ -55,6 +62,9 @@ export async function GET(request: Request) {
       success: true,
       data: articles.map((art) => ({
         ...art,
+        id: art.id.toString(),
+        authorId: art.authorId ? art.authorId.toString() : null,
+        categoryId: art.categoryId ? art.categoryId.toString() : null,
         categoryName: art.category?.name || "Uncategorized",
         authorName: art.author?.name || "Anonim",
       })),
@@ -68,6 +78,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    console.error("Get Articles Error:", error);
     return NextResponse.json(
       { success: false, message: "Gagal mengambil daftar artikel" },
       { status: 500 }
@@ -75,16 +86,17 @@ export async function GET(request: Request) {
   }
 }
 
+// POST: Buat Artikel Baru
 export async function POST(req: NextRequest) {
   const tokenCookie = req.cookies.get("token")?.value;
   if (!tokenCookie) return errorResponse("Unauthorized", "UNAUTHORIZED", 401);
 
   const payload = await verifyToken(tokenCookie);
-  if (!payload || payload.role !== "ADMIN") {
+  if (!payload || !["ADMIN", "SUPER_ADMIN"].includes(payload.role)) {
     return errorResponse(
       "Hanya Admin/Penulis yang dapat membuat artikel",
       "FORBIDDEN",
-      403,
+      403
     );
   }
 
@@ -92,7 +104,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       title,
-      slug,
+      slug: reqSlug,
       excerpt,
       content,
       imageUrl,
@@ -104,47 +116,69 @@ export async function POST(req: NextRequest) {
       metaDescription,
     } = body;
 
-    if (!title || !slug || !content) {
+    if (!title || !content) {
       return errorResponse(
-        "Judul, slug, dan konten wajib diisi",
+        "Judul dan konten berita wajib diisi",
         "VALIDATION_ERROR",
-        400,
+        400
       );
     }
+
+    // Auto-generate slug jika tidak dikirim dari frontend
+    const finalSlug = reqSlug || `${slugify(title)}-${Date.now().toString().slice(-4)}`;
+    const userId = payload.sub || payload.id;
 
     const newArticle = await prisma.article.create({
       data: {
         title,
-        slug,
-        excerpt,
+        slug: finalSlug,
+        excerpt: excerpt || null,
         content,
-        imageUrl,
-        captionImage,
+        imageUrl: imageUrl || null,
+        captionImage: captionImage || null,
         categoryId: categoryId ? BigInt(categoryId) : null,
-        authorId: payload.sub, // Auto bind ke authorId pengguna aktif
+        authorId: userId,
         status: status || "draft",
         publishedAt: publishedAt
           ? new Date(publishedAt)
-          : status === "published"
-            ? new Date()
-            : null,
-        metaTitle,
-        metaDescription,
+          : status === "published" || status === "PUBLISHED"
+          ? new Date()
+          : null,
+        metaTitle: metaTitle || null,
+        metaDescription: metaDescription || null,
       },
+    });
+
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0] ||
+      req.headers.get("x-real-ip") ||
+      "127.0.0.1";
+
+    await createAuditLog({
+      userId: String(userId),
+      action: "CREATE",
+      module: "ARTICLES",
+      description: `Membuat artikel berita baru: "${newArticle.title}"`,
+      ipAddress: clientIp,
     });
 
     return successResponse(
       "Artikel berhasil dibuat",
-      { ...newArticle, id: newArticle.id.toString() },
+      {
+        ...newArticle,
+        id: newArticle.id.toString(),
+        authorId: newArticle.authorId ? String(newArticle.authorId) : null,
+        categoryId: newArticle.categoryId ? String(newArticle.categoryId) : null,
+      },
       undefined,
-      201,
+      201
     );
   } catch (error) {
     console.error("Create Article Error:", error);
     return errorResponse(
       "Gagal membuat artikel. Slug mungkin sudah terpakai.",
       "INTERNAL_SERVER_ERROR",
-      500,
+      500
     );
   }
 }

@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyToken } from "@/lib/auth";
 import { successResponse, errorResponse } from "@/lib/api-response";
+import { createAuditLog } from "@/lib/audit-logger";
 
+// GET: Detail Artikel
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -15,6 +17,8 @@ export async function GET(
 
   try {
     const { id } = await params;
+    const userId = String(payload.sub || payload.id);
+
     const article = await prisma.article.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -23,18 +27,20 @@ export async function GET(
       },
     });
 
-    if (!article)
+    if (!article) {
       return errorResponse("Artikel tidak ditemukan", "NOT_FOUND", 404);
+    }
 
-    // Enforcement ownership check
-    if (payload.role === "ADMIN" && article.authorId !== payload.sub) {
+    // Enforcement ownership check (Super Admin bebas akses)
+    if (payload.role === "ADMIN" && String(article.authorId) !== userId) {
       return errorResponse("Akses ditolak", "FORBIDDEN", 403);
     }
 
     return successResponse("Detail artikel dimuat", {
       ...article,
       id: article.id.toString(),
-      categoryId: article.categoryId?.toString() || null,
+      authorId: article.authorId ? article.authorId.toString() : null,
+      categoryId: article.categoryId ? article.categoryId.toString() : null,
       category: article.category
         ? { ...article.category, id: article.category.id.toString() }
         : null,
@@ -49,6 +55,7 @@ export async function GET(
   }
 }
 
+// PUT: Update Artikel
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -57,22 +64,25 @@ export async function PUT(
   if (!tokenCookie) return errorResponse("Unauthorized", "UNAUTHORIZED", 401);
 
   const payload = await verifyToken(tokenCookie);
-  if (!payload || payload.role !== "ADMIN") {
+  if (!payload || !["ADMIN", "SUPER_ADMIN"].includes(payload.role)) {
     return errorResponse("Akses ditolak", "FORBIDDEN", 403);
   }
 
   try {
     const { id } = await params;
+    const userId = String(payload.sub || payload.id);
+
     const article = await prisma.article.findUnique({
       where: { id: BigInt(id) },
     });
 
-    if (!article || article.authorId !== payload.sub) {
-      return errorResponse(
-        "Artikel tidak ditemukan atau bukan milik Anda",
-        "FORBIDDEN",
-        403,
-      );
+    if (!article) {
+      return errorResponse("Artikel tidak ditemukan", "NOT_FOUND", 404);
+    }
+
+    // Cek kepemilikan jika role ADMIN biasa
+    if (payload.role === "ADMIN" && String(article.authorId) !== userId) {
+      return errorResponse("Bukan milik Anda", "FORBIDDEN", 403);
     }
 
     const body = await req.json();
@@ -90,9 +100,8 @@ export async function PUT(
       metaDescription,
     } = body;
 
-    const { id: articleId } = await params;
     const updated = await prisma.article.update({
-      where: { id: BigInt(articleId) },
+      where: { id: BigInt(id) },
       data: {
         ...(title && { title }),
         ...(slug && { slug }),
@@ -112,9 +121,24 @@ export async function PUT(
       },
     });
 
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0] ||
+      req.headers.get("x-real-ip") ||
+      "127.0.0.1";
+
+    await createAuditLog({
+      userId,
+      action: "UPDATE",
+      module: "ARTICLES",
+      description: `Memperbarui artikel berita: "${updated.title}"`,
+      ipAddress: clientIp,
+    });
+
     return successResponse("Artikel berhasil diperbarui", {
       ...updated,
       id: updated.id.toString(),
+      authorId: updated.authorId ? updated.authorId.toString() : null,
+      categoryId: updated.categoryId ? updated.categoryId.toString() : null,
     });
   } catch (error) {
     console.error("Update Article Error:", error);
@@ -126,6 +150,7 @@ export async function PUT(
   }
 }
 
+// DELETE: Hapus Artikel
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -138,19 +163,25 @@ export async function DELETE(
 
   try {
     const { id } = await params;
+    const userId = String(payload.sub || payload.id);
+
     const article = await prisma.article.findUnique({
       where: { id: BigInt(id) },
     });
 
-    if (!article)
+    if (!article) {
       return errorResponse("Artikel tidak ditemukan", "NOT_FOUND", 404);
+    }
 
-    // Rule: Admin hanya boleh menghapus draf miliknya
     if (payload.role === "ADMIN") {
-      if (article.authorId !== payload.sub) {
+      if (String(article.authorId) !== userId) {
         return errorResponse("Akses ditolak", "FORBIDDEN", 403);
       }
-      if (article.status !== "draft") {
+      if (
+        article.status === "scheduled" ||
+        article.status === "published" ||
+        article.status === "archived"
+      ) {
         return errorResponse(
           "Admin tidak diizinkan menghapus artikel yang sudah dipublikasi",
           "FORBIDDEN",
@@ -159,12 +190,24 @@ export async function DELETE(
       }
       await prisma.article.delete({ where: { id: BigInt(id) } });
     } else if (payload.role === "SUPER_ADMIN") {
-      // Rule: Super Admin melakukan Soft Delete
       await prisma.article.update({
         where: { id: BigInt(id) },
         data: { deletedAt: new Date() },
       });
     }
+
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0] ||
+      req.headers.get("x-real-ip") ||
+      "127.0.0.1";
+
+    await createAuditLog({
+      userId,
+      action: "DELETE",
+      module: "ARTICLES",
+      description: `Menghapus artikel berita: "${article.title}"`,
+      ipAddress: clientIp,
+    });
 
     return successResponse("Artikel berhasil dihapus");
   } catch (error) {

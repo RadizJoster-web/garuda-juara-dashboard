@@ -1,4 +1,18 @@
-export type ArticleStatus = "PUBLISHED" | "DRAFT" | "SCHEDULED" | "ARCHIVED";
+export type ArticleStatus = "DRAFT" | "PUBLISHED" | "SCHEDULED" | "ARCHIVED";
+
+export interface ArticlePayload {
+  title: string;
+  slug?: string;
+  excerpt?: string | null;
+  content: string;
+  imageUrl?: string | null;
+  captionImage?: string | null;
+  categoryId?: string | null;
+  status?: ArticleStatus;
+  publishedAt?: string | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+}
 
 export interface Article {
   id: string;
@@ -6,10 +20,11 @@ export interface Article {
   slug: string;
   content: string;
   excerpt: string | null;
-  thumbnailUrl: string | null;
+  imageUrl: string | null;
+  captionImage: string | null;
   status: ArticleStatus;
   views: number;
-  categoryId: string;
+  categoryId: string | null;
   categoryName: string;
   authorId: string;
   authorName: string;
@@ -67,21 +82,23 @@ export const articlesService = {
     return res.json();
   },
 
-  async createArticle(payload: any) {
+  async createArticle(payload: ArticlePayload) {
     const res = await fetch("/api/v1/articles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) throw new Error("Gagal membuat artikel");
     return res.json();
   },
 
-  async updateArticle(id: string, payload: any) {
+  async updateArticle(id: string, payload: Partial<ArticlePayload>) {
     const res = await fetch(`/api/v1/articles/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) throw new Error("Gagal memperbarui artikel");
     return res.json();
   },
 
@@ -89,6 +106,7 @@ export const articlesService = {
     const res = await fetch(`/api/v1/articles/${id}`, {
       method: "DELETE",
     });
+    if (!res.ok) throw new Error("Gagal menghapus artikel");
     return res.json();
   },
 };

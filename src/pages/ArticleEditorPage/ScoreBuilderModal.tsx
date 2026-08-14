@@ -1,300 +1,255 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Trash2, Trophy, X } from "lucide-react";
-import type { ScoreData, Scorer, SportType } from "@/lib/types/article";
-import { ScoreCardDisplay } from "@/components/editor/ScoreCardDisplay";
+import React, { useState } from "react";
+import { X, Plus, Trash2, Trophy } from "lucide-react";
+
+interface GoalDetail {
+  player: string;
+  minute: string;
+}
 
 interface ScoreBuilderModalProps {
-  onCancel: () => void;
-  onSubmit: (data: ScoreData) => void;
-  initialData?: ScoreData;
+  isOpen: boolean;
+  onClose: () => void;
+  onInsertScore: (data: {
+    homeTeam: string;
+    awayTeam: string;
+    homeScore: string;
+    awayScore: string;
+    homeGoals: string;
+    awayGoals: string;
+  }) => void;
 }
 
-const SPORT_OPTIONS: { value: SportType; label: string }[] = [
-  { value: "football", label: "Sepak Bola" },
-  { value: "basketball", label: "Bola Basket" },
-  { value: "badminton", label: "Bulutangkis" },
-  { value: "volleyball", label: "Voli" },
-  { value: "motorsport", label: "Motorsport" },
-  { value: "other", label: "Lainnya" },
-];
+export default function ScoreBuilderModal({
+  isOpen,
+  onClose,
+  onInsertScore,
+}: ScoreBuilderModalProps) {
+  const [homeTeam, setHomeTeam] = useState("");
+  const [awayTeam, setAwayTeam] = useState("");
+  const [homeScore, setHomeScore] = useState("0");
+  const [awayScore, setAwayScore] = useState("0");
+  const [isFootball, setIsFootball] = useState(true);
 
-function emptyScorer(): Scorer {
-  return { id: crypto.randomUUID(), player: "", minute: null };
-}
+  const [homeGoals, setHomeGoals] = useState<GoalDetail[]>([]);
+  const [awayGoals, setAwayGoals] = useState<GoalDetail[]>([]);
 
-function emptyScoreData(): ScoreData {
-  return {
-    sport: "football",
-    homeTeam: "",
-    awayTeam: "",
-    homeScore: 0,
-    awayScore: 0,
-    homeScorers: [],
-    awayScorers: [],
-    matchLabel: "",
+  if (!isOpen) return null;
+
+  const handleGenerate = () => {
+    if (!homeTeam || !awayTeam) return;
+
+    const formattedHomeGoals = homeGoals
+      .map((g) => `⚽ ${g.player} ${g.minute ? `(${g.minute}')` : ""}`)
+      .join("<br/>");
+
+    const formattedAwayGoals = awayGoals
+      .map((g) => `⚽ ${g.player} ${g.minute ? `(${g.minute}')` : ""}`)
+      .join("<br/>");
+
+    onInsertScore({
+      homeTeam,
+      awayTeam,
+      homeScore,
+      awayScore,
+      homeGoals: formattedHomeGoals,
+      awayGoals: formattedAwayGoals,
+    });
+
+    onClose();
   };
-}
-
-export function ScoreBuilderModal({ onCancel, onSubmit, initialData }: ScoreBuilderModalProps) {
-  const [data, setData] = useState<ScoreData>(initialData ?? emptyScoreData());
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [onCancel]);
-
-  function update<K extends keyof ScoreData>(key: K, value: ScoreData[K]) {
-    setData((prev) => ({ ...prev, [key]: value }));
-  }
-
-  function addScorer(side: "homeScorers" | "awayScorers") {
-    setData((prev) => ({ ...prev, [side]: [...prev[side], emptyScorer()] }));
-  }
-
-  function updateScorer(side: "homeScorers" | "awayScorers", id: string, patch: Partial<Scorer>) {
-    setData((prev) => ({
-      ...prev,
-      [side]: prev[side].map((s) => (s.id === id ? { ...s, ...patch } : s)),
-    }));
-  }
-
-  function removeScorer(side: "homeScorers" | "awayScorers", id: string) {
-    setData((prev) => ({ ...prev, [side]: prev[side].filter((s) => s.id !== id) }));
-  }
-
-  function handleSubmit() {
-    if (!data.homeTeam.trim() || !data.awayTeam.trim()) {
-      setError("Nama kedua tim wajib diisi.");
-      return;
-    }
-    onSubmit(data);
-  }
-
-  const isFootball = data.sport === "football";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-app)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border-app)] px-6 py-4">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-main)]">
-            <Trophy className="h-4 w-4" aria-hidden="true" />
-            Susun Skor Pertandingan
-          </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+      <div className="w-full max-w-lg p-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-app)] shadow-2xl space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--border-app)]">
+          <div className="flex items-center gap-2 text-[var(--text-main)] font-bold text-sm">
+            <Trophy className="w-4 h-4 text-amber-500" />
+            <span>Generate Papan Skor Pertandingan</span>
+          </div>
           <button
             type="button"
-            onClick={onCancel}
-            aria-label="Tutup"
-            className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            onClick={onClose}
+            className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)]"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          <div>
-            <label htmlFor="sport-type" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-              Jenis Olahraga
-            </label>
-            <select
-              id="sport-type"
-              value={data.sport}
-              onChange={(e) => update("sport", e.target.value as SportType)}
-              className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="football-mode"
+              checked={isFootball}
+              onChange={(e) => setIsFootball(e.target.checked)}
+              className="w-4 h-4 accent-[var(--primary)] cursor-pointer"
+            />
+            <label
+              htmlFor="football-mode"
+              className="text-xs font-semibold text-[var(--text-main)] cursor-pointer"
             >
-              {SPORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="home-team" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                Tim Kandang
-              </label>
-              <input
-                id="home-team"
-                value={data.homeTeam}
-                onChange={(e) => {
-                  update("homeTeam", e.target.value);
-                  setError(null);
-                }}
-                placeholder="Contoh: Persija Jakarta"
-                className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="away-team" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                Tim Tandang
-              </label>
-              <input
-                id="away-team"
-                value={data.awayTeam}
-                onChange={(e) => {
-                  update("awayTeam", e.target.value);
-                  setError(null);
-                }}
-                placeholder="Contoh: Persib Bandung"
-                className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
-              />
-            </div>
+              Sertakan Detail Pencetak Gol & Menit (Sepak Bola)
+            </label>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="home-score" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                Skor Kandang
+            {/* Tim Tuan Rumah */}
+            <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-app)] space-y-2">
+              <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                Tim Tuan Rumah
               </label>
               <input
-                id="home-score"
-                type="number"
-                min={0}
-                value={data.homeScore}
-                onChange={(e) => update("homeScore", Math.max(0, Number(e.target.value)))}
-                className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
+                type="text"
+                placeholder="Nama Tim"
+                value={homeTeam}
+                onChange={(e) => setHomeTeam(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-app)] text-xs text-[var(--text-main)]"
               />
+              <input
+                type="number"
+                placeholder="Skor"
+                value={homeScore}
+                onChange={(e) => setHomeScore(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-app)] text-base font-bold text-center text-[var(--text-main)]"
+              />
+
+              {isFootball && (
+                <div className="pt-2 border-t border-[var(--border-app)] space-y-2">
+                  <div className="text-[10px] font-semibold text-[var(--text-muted)]">
+                    Pencetak Gol
+                  </div>
+                  {homeGoals.map((g, idx) => (
+                    <div key={idx} className="flex gap-1">
+                      <input
+                        type="text"
+                        placeholder="Pemain"
+                        value={g.player}
+                        onChange={(e) => {
+                          const copy = [...homeGoals];
+                          copy[idx].player = e.target.value;
+                          setHomeGoals(copy);
+                        }}
+                        className="w-full px-2 py-1 text-[10px] rounded bg-[var(--bg-surface)] border border-[var(--border-app)]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Menit"
+                        value={g.minute}
+                        onChange={(e) => {
+                          const copy = [...homeGoals];
+                          copy[idx].minute = e.target.value;
+                          setHomeGoals(copy);
+                        }}
+                        className="w-12 px-2 py-1 text-[10px] rounded bg-[var(--bg-surface)] border border-[var(--border-app)] text-center"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHomeGoals(homeGoals.filter((_, i) => i !== idx))
+                        }
+                        className="text-red-500 p-1"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHomeGoals([...homeGoals, { player: "", minute: "" }])
+                    }
+                    className="text-[10px] font-semibold text-[var(--primary)] flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Tambah Gol
+                  </button>
+                </div>
+              )}
             </div>
-            <div>
-              <label htmlFor="away-score" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                Skor Tandang
+
+            {/* Tim Tamu */}
+            <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-app)] space-y-2">
+              <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                Tim Tamu
               </label>
               <input
-                id="away-score"
+                type="text"
+                placeholder="Nama Tim"
+                value={awayTeam}
+                onChange={(e) => setAwayTeam(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-app)] text-xs text-[var(--text-main)]"
+              />
+              <input
                 type="number"
-                min={0}
-                value={data.awayScore}
-                onChange={(e) => update("awayScore", Math.max(0, Number(e.target.value)))}
-                className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
+                placeholder="Skor"
+                value={awayScore}
+                onChange={(e) => setAwayScore(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-app)] text-base font-bold text-center text-[var(--text-main)]"
               />
+
+              {isFootball && (
+                <div className="pt-2 border-t border-[var(--border-app)] space-y-2">
+                  <div className="text-[10px] font-semibold text-[var(--text-muted)]">
+                    Pencetak Gol
+                  </div>
+                  {awayGoals.map((g, idx) => (
+                    <div key={idx} className="flex gap-1">
+                      <input
+                        type="text"
+                        placeholder="Pemain"
+                        value={g.player}
+                        onChange={(e) => {
+                          const copy = [...awayGoals];
+                          copy[idx].player = e.target.value;
+                          setAwayGoals(copy);
+                        }}
+                        className="w-full px-2 py-1 text-[10px] rounded bg-[var(--bg-surface)] border border-[var(--border-app)]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Menit"
+                        value={g.minute}
+                        onChange={(e) => {
+                          const copy = [...awayGoals];
+                          copy[idx].minute = e.target.value;
+                          setAwayGoals(copy);
+                        }}
+                        className="w-12 px-2 py-1 text-[10px] rounded bg-[var(--bg-surface)] border border-[var(--border-app)] text-center"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAwayGoals(awayGoals.filter((_, i) => i !== idx))
+                        }
+                        className="text-red-500 p-1"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAwayGoals([...awayGoals, { player: "", minute: "" }])
+                    }
+                    className="text-[10px] font-semibold text-[var(--primary)] flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Tambah Gol
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          <div>
-            <label htmlFor="match-label" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-              Keterangan Laga (opsional)
-            </label>
-            <input
-              id="match-label"
-              value={data.matchLabel}
-              onChange={(e) => update("matchLabel", e.target.value)}
-              placeholder="Contoh: Leg 2 - Semifinal Piala Presiden 2026"
-              className="w-full bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-sm rounded-xl px-3 py-2.5"
-            />
-          </div>
-
-          {isFootball && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <ScorerList
-                title="Pencetak Gol — Kandang"
-                scorers={data.homeScorers}
-                onAdd={() => addScorer("homeScorers")}
-                onUpdate={(id, patch) => updateScorer("homeScorers", id, patch)}
-                onRemove={(id) => removeScorer("homeScorers", id)}
-              />
-              <ScorerList
-                title="Pencetak Gol — Tandang"
-                scorers={data.awayScorers}
-                onAdd={() => addScorer("awayScorers")}
-                onUpdate={(id, patch) => updateScorer("awayScorers", id, patch)}
-                onRemove={(id) => removeScorer("awayScorers", id)}
-              />
-            </div>
-          )}
-
-          {error && <p className="text-xs text-red-500">{error}</p>}
-
-          <div>
-            <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">Pratinjau</p>
-            <ScoreCardDisplay data={data} />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-[var(--border-app)] px-6 py-4">
           <button
             type="button"
-            onClick={onCancel}
-            className="rounded-xl border border-[var(--border-app)] px-4 py-2 text-sm font-medium text-[var(--text-main)] hover:bg-[var(--bg-elevated)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            onClick={handleGenerate}
+            className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold cursor-pointer"
           >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-          >
-            Sisipkan Skor
+            Sisipkan ke Artikel
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-interface ScorerListProps {
-  title: string;
-  scorers: Scorer[];
-  onAdd: () => void;
-  onUpdate: (id: string, patch: Partial<Scorer>) => void;
-  onRemove: (id: string) => void;
-}
-
-function ScorerList({ title, scorers, onAdd, onUpdate, onRemove }: ScorerListProps) {
-  return (
-    <div className="rounded-xl border border-[var(--border-app)] p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-medium text-[var(--text-muted)]">{title}</p>
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label={`Tambah ${title}`}
-          title={`Tambah ${title}`}
-          className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--primary)] hover:bg-[var(--primary)]/10 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      <div className="space-y-2">
-        {scorers.length === 0 && (
-          <p className="text-xs text-[var(--text-muted)]">Belum ada pencetak gol ditambahkan.</p>
-        )}
-        {scorers.map((scorer) => (
-          <div key={scorer.id} className="flex items-center gap-1.5">
-            <input
-              value={scorer.player}
-              onChange={(e) => onUpdate(scorer.id, { player: e.target.value })}
-              placeholder="Nama pemain"
-              aria-label="Nama pemain"
-              className="min-w-0 flex-1 bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-xs rounded-lg px-2 py-1.5"
-            />
-            <input
-              type="number"
-              min={0}
-              max={130}
-              value={scorer.minute ?? ""}
-              onChange={(e) => onUpdate(scorer.id, { minute: e.target.value === "" ? null : Number(e.target.value) })}
-              placeholder="'"
-              aria-label="Menit gol"
-              className="w-14 bg-[var(--bg-elevated)] border border-[var(--border-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)] text-xs rounded-lg px-2 py-1.5"
-            />
-            <button
-              type="button"
-              onClick={() => onRemove(scorer.id)}
-              aria-label="Hapus pencetak gol"
-              title="Hapus pencetak gol"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        ))}
       </div>
     </div>
   );
